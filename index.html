@@ -48,7 +48,7 @@
 <canvas id="ov"></canvas>
 <div id="hint">Espacio: opciones · ← → : cambiar de fase</div>
 <div id="info"><small id="itag"></small><h2 id="iname"></h2><p id="idesc"></p></div>
-<div id="rec"><i></i><span id="rt">REC 00:00</span></div>
+<div id="rec"><i></i><span id="rt">REC 00:00</span><span id="lv" style="display:none;width:46px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden"><b id="lvb" style="display:block;height:100%;width:0;background:#7fe3a0"></b></span><span id="la"></span></div>
 <div id="toast"></div>
  
 <div id="panel">
@@ -66,6 +66,7 @@
     <label>Brillo cámara <input type="range" id="oCam" min=".2" max="1.4" step=".05" value=".8"></label>
     <label>Velocidad transición <input type="range" id="oTr" min=".2" max="2" step=".05" value=".5"></label>
     <label>Fondo <select id="oBg"></select></label>
+    <label>Calidad del vídeo <select id="oQ"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p (2K)</option><option value="2160">2160p (4K)</option><option value="0">Tamaño de pantalla</option></select></label>
   </div>
   <div class="row" id="tgs"></div>
   <div class="row" id="acts"></div>
@@ -472,7 +473,7 @@ function go(i){i=Math.max(0,Math.min(PH.length-1,i));if(i===want)return;want=i;h
 $('prev').onclick=e=>{go(want-1);e.target.blur();};
 $('next').onclick=e=>{go(want+1);e.target.blur();};
 let tt=0;
-function toast(s){const t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,900);}
+function toast(s,ms){const t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>t.style.opacity=0,ms||900);}
  
 /* Controles deslizantes */
 const tPos=V(0,0,0);let tScale=1;
@@ -485,6 +486,7 @@ $('oCam').oninput=e=>{camBright=+e.target.value;video.style.filter='brightness('
 document.querySelectorAll('input[type=range]').forEach(r=>{r.addEventListener('change',()=>r.blur());r.addEventListener('pointerup',()=>r.blur());});
 Object.keys(BG).forEach(k=>{const o=document.createElement('option');o.textContent=k;$('oBg').appendChild(o);});
 $('oBg').onchange=e=>{setBg(e.target.value);e.target.blur();};
+$('oQ').onchange=e=>e.target.blur();
 setBg('Cámara');
  
 /* Interruptores */
@@ -513,12 +515,13 @@ let shot=false;
 function drawComposite(c){
   if(!c.width){c.width=gl.width;c.height=gl.height;}
   const W=c.width,H=c.height,x=c.getContext('2d');
-  x.fillStyle='#000';x.fillRect(0,0,W,H);
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
   if(camBg&&video.videoWidth){
     const vw=video.videoWidth,vh=video.videoHeight,k=Math.max(W/vw,H/vh),dw=vw*k,dh=vh*k;
-    x.save();x.translate(W,0);x.scale(-1,1);x.filter='brightness('+camBright+')';
-    x.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);x.restore();
-  }
+    x.save();x.translate(W,0);x.scale(-1,1);x.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);x.restore();
+    if(camBright<1){x.fillStyle='rgba(0,0,0,'+(1-camBright)+')';x.fillRect(0,0,W,H);}
+    else if(camBright>1){x.globalCompositeOperation='lighter';x.fillStyle='rgba(255,255,255,'+Math.min(1,(camBright-1)*.6)+')';x.fillRect(0,0,W,H);x.globalCompositeOperation='source-over';}
+  } else {x.fillStyle='#000';x.fillRect(0,0,W,H);}
   x.drawImage(gl,0,0,W,H);
 }
 function download(blob,name){
@@ -530,33 +533,64 @@ function fname(){return 'meiosis_'+PH[Math.max(0,curIdx)].n.toLowerCase().replac
  
 /* Grabación de vídeo (+ audio del micrófono) */
 let recComp=null;let rec=null,chunks=[],micStream=null,recT0=0,recTimer=0;
+let actx=null,meterT=0,starting=false,recPR=false,recTrack=null,lastRecDraw=0;
+function restorePR(){if(recPR){recPR=false;renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight,false);}}
 async function toggleRec(){
   if(rec){rec.stop();return;}
+  if(starting)return;
   if(typeof MediaRecorder==='undefined'||!gl.captureStream){toast('Tu navegador no puede grabar');return;}
-  recComp=document.createElement('canvas');drawComposite(recComp);
-  const tracks=[...recComp.captureStream(60).getVideoTracks()];
+  starting=true;
+  const tracks=[];let audioOk=false,analyser=null,why='';
   if(opts.mic&&navigator.mediaDevices){
-    try{micStream=await navigator.mediaDevices.getUserMedia({audio:true});micStream.getAudioTracks().forEach(t=>tracks.push(t));}
-    catch(e){toast('Sin micrófono: se graba solo el vídeo');}
+    try{
+      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      const AC=window.AudioContext||window.webkitAudioContext;
+      actx=new AC();if(actx.state==='suspended')await actx.resume();
+      const src=actx.createMediaStreamSource(micStream),dest=actx.createMediaStreamDestination();
+      analyser=actx.createAnalyser();analyser.fftSize=512;
+      src.connect(dest);src.connect(analyser);
+      const at=dest.stream.getAudioTracks();
+      if(at.length){at.forEach(t=>tracks.push(t));audioOk=true;}
+    }catch(e){why=(e&&e.name==='NotAllowedError')?'permiso de micrófono denegado':'no se encontró micrófono';}
   }
-  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
-  const mime=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
-  const conf={videoBitsPerSecond:10000000};if(mime)conf.mimeType=mime;
-  let r;
-  try{r=new MediaRecorder(new MediaStream(tracks),conf);}catch(e){recComp=null;toast('No se pudo iniciar la grabación');return;}
+  const qh=+$('oQ').value;
+  if(qh){const pr=Math.min(3,Math.max(.5,qh/innerHeight));renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight,false);recPR=true;}
+  renderer.render(scene,camera);
+  recComp=document.createElement('canvas');recComp.width=gl.width&~1;recComp.height=gl.height&~1;
+  drawComposite(recComp);
+  const cs=recComp.captureStream(0),vt=cs.getVideoTracks()[0];
+  recTrack=(vt&&vt.requestFrame)?vt:null;
+  const vs=recTrack?cs:recComp.captureStream(30);
+  vs.getVideoTracks().forEach(t=>{try{t.contentHint='detail';}catch(e){}});
+  tracks.unshift(...vs.getVideoTracks());
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1.42E01E,opus','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  let r=null,mime='';
+  for(const t of types){
+    if(!MediaRecorder.isTypeSupported(t))continue;
+    try{r=new MediaRecorder(new MediaStream(tracks),{mimeType:t,videoBitsPerSecond:Math.round(Math.min(45e6,Math.max(10e6,recComp.width*recComp.height*8))),audioBitsPerSecond:128000});mime=t;break;}catch(e){}
+  }
+  if(!r){try{r=new MediaRecorder(new MediaStream(tracks));}catch(e){}}
+  if(!r){recComp=null;recTrack=null;restorePR();starting=false;toast('No se pudo iniciar la grabación');return;}
+  starting=false;
+  if(analyser){
+    const buf=new Uint8Array(analyser.fftSize);
+    meterT=setInterval(()=>{analyser.getByteTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));$('lvb').style.width=Math.min(100,m/128*160)+'%';},100);
+  }
+  $('lv').style.display=audioOk?'inline-block':'none';$('la').textContent=audioOk?'🎤':'sin audio';
+  if(!audioOk&&why)toast('Se graba sin audio: '+why,3500);
   chunks=[];rec=r;
   r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   r.onstop=()=>{
     const type=r.mimeType||mime||'video/webm',ext=type.indexOf('mp4')>=0?'mp4':'webm';
     download(new Blob(chunks,{type}),fname()+'_'+stamp()+'.'+ext);
     if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
-    recComp=null;clearInterval(recTimer);$('rec').style.display='none';acts.rec.classList.remove('rec');acts.rec.textContent='Grabar (G)';
+    recComp=null;recTrack=null;restorePR();clearInterval(recTimer);clearInterval(meterT);if(actx){actx.close();actx=null;}$('rec').style.display='none';acts.rec.classList.remove('rec');acts.rec.textContent='Grabar (G)';
     toast('Vídeo guardado ('+ext.toUpperCase()+')');rec=null;
   };
   r.start(250);
   recT0=Date.now();$('rec').style.display='flex';acts.rec.classList.add('rec');acts.rec.textContent='Parar (G)';
   recTimer=setInterval(()=>{const s=Math.floor((Date.now()-recT0)/1000),p=n=>String(n).padStart(2,'0');$('rt').textContent='REC '+p(Math.floor(s/60))+':'+p(s%60);},500);
-  toast(mime.indexOf('mp4')>=0?'Grabando…':'Grabando… (este navegador guardará WebM)');
+  if(audioOk||!why)toast((audioOk?'Grabando con audio':'Grabando sin audio')+(mime.indexOf('mp4')>=0?'':' · se guardará en WebM'),2200);
 }
  
 const acts={};
@@ -704,7 +738,7 @@ let hands=null,busy=false;
 async function startCam(){
   if(typeof Hands==='undefined'){toast('No se pudo cargar el seguimiento de manos (¿sin conexión?)');fallbackBg();return;}
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},audio:false});
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30},facingMode:'user'},audio:false});
     video.srcObject=stream;await video.play();
     hands=new Hands({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/'+f});
     hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.6,minTrackingConfidence:.5});
@@ -743,7 +777,7 @@ function animate(){
   stage.position.lerp(tPos,.3);
   stage.scale.setScalar(stage.scale.x+(tScale-stage.scale.x)*.2);
   renderer.render(scene,camera);
-  if(recComp)drawComposite(recComp);
+  if(recComp){const nw=performance.now();if(nw-lastRecDraw>=30){lastRecDraw=nw;drawComposite(recComp);if(recTrack)recTrack.requestFrame();}}
   if(shot){shot=false;const sc=document.createElement('canvas');drawComposite(sc);sc.toBlob(b=>b&&download(b,fname()+'_'+stamp()+'.png'));toast('Captura guardada');}
 }
 animate();
