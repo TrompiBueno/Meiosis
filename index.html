@@ -13,10 +13,13 @@
   #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);background:#000;filter:brightness(.8)}
   #ov{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
   #hint{position:fixed;left:50%;top:18px;transform:translateX(-50%);font-size:14px;color:#fff;background:rgba(0,0,0,.45);padding:7px 14px;border-radius:99px;transition:opacity 1s;pointer-events:none}
-  #info{position:fixed;left:18px;top:18px;width:min(380px,calc(100vw - 36px));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;backdrop-filter:blur(10px);display:none}
-  #info h2{margin:0 0 6px;font-size:21px}
-  #info p{margin:0;font-size:14px;line-height:1.5;color:#d6e0f5}
-  #info small{display:block;color:var(--dim);margin-bottom:3px}
+  #info{position:fixed;left:50%;top:14px;transform:translateX(-50%);width:min(660px,calc(100vw - 24px));background:#fff;color:#111;border:3px solid #000;border-radius:3px;padding:10px 18px 8px;display:none;font-family:"Trebuchet MS","Segoe UI",sans-serif}
+  #info h2,#info small{display:none}
+  #info .ti{text-align:center;font-weight:800;font-variant:small-caps;font-size:17px;line-height:1.2}
+  #info .ti.big{font-size:25px}
+  #info .ky{text-align:center;font-weight:800;font-variant:small-caps;font-size:16px;margin:5px 0 2px}
+  #info .sb{font-weight:800;text-decoration:underline;font-size:13px}
+  #info ul{margin:6px 0 0;padding-left:20px;font-size:13px;font-weight:700;line-height:1.4}
   #rec{position:fixed;right:18px;top:18px;display:none;align-items:center;gap:8px;background:rgba(0,0,0,.55);color:#fff;padding:6px 12px;border-radius:99px;font-size:13px}
   #rec i{width:10px;height:10px;border-radius:50%;background:#ff3b3b;animation:bl 1s infinite}
   @keyframes bl{50%{opacity:.2}}
@@ -47,7 +50,7 @@
 <canvas id="gl"></canvas>
 <canvas id="ov"></canvas>
 <div id="hint">Espacio: opciones · ← → : cambiar de fase</div>
-<div id="info"><small id="itag"></small><h2 id="iname"></h2><p id="idesc"></p></div>
+<div id="info"><small id="itag"></small><h2 id="iname"></h2><div id="idesc"></div></div>
 <div id="rec"><i></i><span id="rt">REC 00:00</span><span id="lv" style="display:none;width:46px;height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden"><b id="lvb" style="display:block;height:100%;width:0;background:#7fe3a0"></b></span><span id="la"></span></div>
 <div id="toast"></div>
  
@@ -61,7 +64,7 @@
   <div class="row" id="sliders">
     <label>Autogiro <input type="range" id="oSpin" min="0" max="1.5" step=".05" value=".15"></label>
     <label>Zoom <input type="range" id="oZoom" min=".4" max="2.6" step=".01" value="1"></label>
-    <label>Opacidad membrana <input type="range" id="oMem" min="0" max=".6" step=".01" value=".15"></label>
+    <label>Opacidad membrana <input type="range" id="oMem" min="0" max=".9" step=".01" value=".3"></label>
     <label>Luz <input type="range" id="oLight" min=".3" max="2" step=".05" value="1"></label>
     <label>Brillo cámara <input type="range" id="oCam" min=".2" max="1.4" step=".05" value=".8"></label>
     <label>Velocidad transición <input type="range" id="oTr" min=".2" max="2" step=".05" value=".5"></label>
@@ -72,7 +75,7 @@
   <div class="row" id="acts"></div>
   <div class="keys">
     <b>Mano (con cámara):</b> pellizco índice + pulgar = agarrar (mueve y gira; con dos manos pellizcando, zoom) · corazón + pulgar = fase siguiente · anular + pulgar = fase anterior · <b>Ratón:</b> arrastrar = girar · botón derecho o Mayús + arrastrar = mover · rueda = zoom · doble clic = reiniciar vista ·
-    <b>Teclas:</b> Espacio opciones · ← → fase · 1-9 ir a fase · F esconder modelo · P pantalla completa · G grabar (otra vez = parar y descargar) · C captura PNG · R reiniciar vista · T texto explicativo · H mostrar/ocultar las líneas de la mano.
+    <b>Teclas:</b> Espacio opciones · ← → fase · 1-9 ir a fase · F esconder modelo · P pantalla completa · G grabar (otra vez = parar y descargar) · C captura PNG · R reiniciar vista · T texto explicativo · H líneas de la mano · O orgánulos · L letras A–F.
     Puedes arrastrar un .glb sobre la ventana para sustituir el modelo de la fase actual.
   </div>
 </div>
@@ -84,18 +87,30 @@
 (function(){
 const T=THREE;
  
-/* ======================= Datos de las fases ======================= */
+/* ======================= Datos de las fases (según el PDF 03_Meiosis) ======================= */
 const PH=[
- {tag:'Antes de dividirse',n:'Interfase (G2)',d:'El ADN ya se duplicó en la fase S. El núcleo está intacto, la cromatina todavía está laxa y el centrosoma se ha duplicado. La célula es diploide (2n).'},
- {tag:'Meiosis I',n:'Profase I',d:'Los cromosomas se condensan y los homólogos se aparean (sinapsis). En los quiasmas se intercambian fragmentos entre cromátidas no hermanas: entrecruzamiento. La envoltura nuclear se fragmenta.'},
- {tag:'Meiosis I',n:'Metafase I',d:'Los bivalentes (pares de homólogos) se colocan en el plano ecuatorial. Cada homólogo se une por su cinetocoro a microtúbulos de un solo polo.'},
- {tag:'Meiosis I',n:'Anafase I',d:'Se separan los cromosomas homólogos y migran a polos opuestos. Las cromátidas hermanas siguen unidas. Aquí se reduce el número cromosómico (2n → n).'},
- {tag:'Meiosis I',n:'Telofase I y citocinesis',d:'Se forman dos células hijas haploides. Cada cromosoma sigue formado por dos cromátidas, que ya no son idénticas por el entrecruzamiento.'},
- {tag:'Meiosis II',n:'Profase II',d:'No hay nueva replicación del ADN. En cada célula los cromosomas se condensan otra vez y se forma un nuevo huso, perpendicular al anterior.'},
- {tag:'Meiosis II',n:'Metafase II',d:'Los cromosomas se alinean en el ecuador de cada célula. Los cinetocoros de las cromátidas hermanas miran a polos opuestos.'},
- {tag:'Meiosis II',n:'Anafase II',d:'Se rompe la unión de los centrómeros y las cromátidas hermanas, ya individuales, viajan a polos opuestos.'},
- {tag:'Resultado',n:'Telofase II y citocinesis',d:'Cuatro células haploides genéticamente distintas (gametos o esporas). Cada una reconstruye su núcleo, conserva su centrosoma y descondensa los cromosomas.'}
+ {tag:'Interfase',n:'Interfase · G1',t:['CÉLULA DIPLOIDE (2n = 6)','INTERFASE: FASE G1','FIBRAS DE CROMATINA'],k:'1 fibra = 1 cromátida',b:['Se sintetizan nuevas proteínas.','Se forman nuevos orgánulos.','La célula crece.']},
+ {tag:'Interfase',n:'Interfase · S',t:['CÉLULA DIPLOIDE (2n = 6)','INTERFASE: FASE S','FIBRAS DE CROMATINA'],k:'1 fibra = entre 1 y 2 cromátidas hermanas unidas por el centrómero',b:['Se duplica el material genético (se fabrican copias idénticas)','Se duplican los centrosomas.']},
+ {tag:'Interfase',n:'Interfase · G2',t:['CÉLULA DIPLOIDE (2n = 6)','INTERFASE: FASE G2','FIBRAS DE CROMATINA'],k:'1 fibra = 2 cromátidas hermanas',b:['La célula se prepara para dividirse.','Los centrosomas comienzan a desplazarse hacia los polos.','Empiezan a organizarse las fibras del huso mitótico.']},
+ {tag:'Meiosis I',n:'Profase I · dibujo 1',s:'Dibujo 1',t:['CÉLULA DIPLOIDE (2n = 6)','MEIOSIS I: PROFASE I','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas (al principio hermanas, al final recombinadas)',b:['La cromatina se condensa y forman los cromosomas.','Desaparece el nucleolo.','Se desorganiza la membrana nuclear.']},
+ {tag:'Meiosis I',n:'Profase I · dibujo 2',s:'Dibujo 2',t:['CÉLULA DIPLOIDE (2n = 6)','MEIOSIS I: PROFASE I','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas (al principio hermanas, al final recombinadas)',b:['Se aparean los cromosomas homólogos.']},
+ {tag:'Meiosis I',n:'Profase I · dibujo 3',s:'Dibujo 3',t:['CÉLULA DIPLOIDE (2n = 6)','MEIOSIS I: PROFASE I','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas (al principio hermanas, al final recombinadas)',b:['Se produce el sobrecruzamiento entre sus cromátidas (aumenta la variabilidad genética)','Las parejas de cromosomas homólogos recombinados empiezan a unirse por el centrómero con las fibras del huso meiótico de cada polo.']},
+ {tag:'Meiosis I',n:'Metafase I',t:['CÉLULA DIPLOIDE (2n = 6)','MEIOSIS I: METAFASE I','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Las parejas de cromosomas homólogos recombinados se sitúan en el ecuador celular.','Cada cromosoma de la pareja de homólogos con sus dos cromátidas está unido por su centrómero a un centrosoma de cada polo celular por una fibra del huso mitótico.']},
+ {tag:'Meiosis I',n:'Anafase I',t:['CÉLULA DIPLOIDE (2n = 6)','MEIOSIS I: ANAFASE I','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Al acortarse las fibras del huso arrastran a cada cromosoma con sus dos cromátidas recombinadas hacia un polo.','Las cromátidas de cada cromosoma permanecen unidas, lo que se separan son cromosomas con sus dos cromátidas cada uno.']},
+ {tag:'Meiosis I',n:'Telofase I',t:['CÉLULA DIPLOIDE (2n = 6) EN 2 NÚCLEOS HAPLOIDES','MEIOSIS I: TELOFASE I'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Se reorganiza la membrana nuclear y dentro de cada núcleo hay n cromosomas, es decir, son núcleos haploides, aunque aún están los dos dentro de la misma célula.']},
+ {tag:'Meiosis I',n:'Citocinesis I',t:['2 CÉLULAS HIJAS GENÉTICAMENTE DISTINTAS A LA INICIAL Y DISTINTAS ENTRE SÍ.','HAPLOIDES (n = 3)','CITOCINESIS I'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Formación del anillo contráctil de actina y miosina que forma el surco de segmentación.','Separación de la célula madre en dos células hijas haploides.','Cada cromosoma conserva sus dos cromátidas, por lo que no tiene que duplicarse para volver a dividirse en la meiosis II.']},
+ {tag:'Meiosis II',n:'Profase II',t:['CÉLULA HAPLOIDE (n = 3)','MEIOSIS II: PROFASE II','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Se han duplicado los centrosomas.','Se desorganiza la membrana nuclear.','Los cromosomas empiezan a unirse por el centrómero con las fibras del huso mitótico de cada polo.']},
+ {tag:'Meiosis II',n:'Metafase II',t:['CÉLULA HAPLOIDE (n = 3)','MEIOSIS: METAFASE II','CROMOSOMAS'],k:'1 cromosoma = 2 cromátidas recombinadas',b:['Los cromosomas se sitúan en el ecuador celular.','Cada cromátida hermana está unida por su centrómero a un centrosoma de cada polo celular por una fibra del huso mitótico.']},
+ {tag:'Meiosis II',n:'Anafase II',t:['CÉLULA CON EL DOBLE DE CROMOSOMAS QUE AL INICIO DE LA MEIOSIS II (2n = 6)','MEIOSIS II: ANAFASE II','CROMOSOMAS'],k:'1 cromosoma = 1 cromátida',b:['Al acortarse las fibras del huso arrastran a cada cromátida recombinada de cada cromosoma hacia un polo.','Las cromátidas recombinadas de cada cromosoma se separan.']},
+ {tag:'Meiosis II',n:'Telofase II',t:['CÉLULA CON EL DOBLE DE CROMOSOMAS QUE AL INICIO DE LA MEIOSIS II (2n = 6) EN 2 NÚCLEOS','MEIOSIS II: TELOFASE II','FIBRAS DE CROMATINA'],k:'1 fibra = 1 cromátida',b:['Los cromosomas se descondensan y vuelven a ser cromatina.','Reaparece el nucleolo.','Se reorganiza la membrana nuclear.']},
+ {tag:'Resultado',n:'Citocinesis II',t:['4 CÉLULAS HIJAS GENÉTICAMENTE DISTINTAS A LA INICIAL Y DISTINTAS ENTRE SÍ.','HAPLOIDES (n = 3)','CITOCINESIS','FIBRAS DE CROMATINA'],k:'1 fibra = 1 cromátida',b:['Formación del anillo contráctil de actina y miosina que forma el surco de segmentación.','Separación de cada una de las células en dos células hijas.','Resultado final: 4 células hijas haploides y genéticamente diferentes (gametos)']}
 ];
+function cardHTML(p){
+  return (p.s?'<div class="sb">'+p.s+'</div>':'')
+   +p.t.map((x,i)=>'<div class="ti'+(i===p.t.length-1||(i===1&&p.t.length===3)?' big':'')+'">'+x+'</div>').join('')
+   +(p.k?'<div class="ky">'+p.k+'</div>':'')
+   +'<ul>'+p.b.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+}
  
 /* ======================= Escena base ======================= */
 const gl=document.getElementById('gl');
@@ -139,10 +154,13 @@ function setBg(k){
 let _s=11;function sr(){_s=(_s*16807)%2147483647;return (_s-1)/2147483646;}
 function rr(a,b){return a+sr()*(b-a);}
 const V=(x,y,z)=>new T.Vector3(x,y,z);
-const RED=new T.Color(0xe0405f),BLUE=new T.Color(0x3a86e8);
-const cfR=()=>RED, cfB=()=>BLUE;
-const cfRt=t=>t<.28?BLUE:RED;
-const cfBt=t=>t<.28?RED:BLUE;
+/* Colores del PDF: A,B,C = tono claro · E,F,D = tono oscuro (A–E azul, B–F verde, C–D naranja) */
+const PAL={A:0x6ec9f7,E:0x1c5fae,B:0xa6e06f,F:0x2c7a2e,C:0xffb36b,D:0xd4521b};
+const COLS={};Object.keys(PAL).forEach(k=>{COLS[k]=new T.Color(PAL[k]);});
+const OTH={A:'E',E:'A',B:'F',F:'B',C:'D',D:'C'};
+const LEFT=['A','B','C'],RIGHT=['E','F','D'];
+const base=k=>()=>COLS[k];
+const tip=(k,end)=>end==='top'?(t=>t<.3?COLS[OTH[k]]:COLS[k]):(t=>t>.7?COLS[OTH[k]]:COLS[k]);
  
 function bandTex(){
   const c=document.createElement('canvas');c.width=512;c.height=16;
@@ -150,292 +168,405 @@ function bandTex(){
   for(let i=0;i<80;i++){g.globalAlpha=.4+Math.random()*.6;g.fillStyle=Math.random()<.5?'#303030':'#d8d8d8';g.fillRect(Math.random()*512,0,2+Math.random()*10,16);}
   return new T.CanvasTexture(c);
 }
-const chromMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.06,bumpMap:bandTex(),bumpScale:2.6});
+const chromMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.06,bumpMap:bandTex(),bumpScale:2});
 const capCache={};
 function capMat(c){const k=c.getHex();return capCache[k]||(capCache[k]=new T.MeshStandardMaterial({color:c,roughness:.4,metalness:.06}));}
-const sphG=new T.SphereGeometry(1,18,14);
+const sphG=new T.SphereGeometry(1,18,14),sphH=new T.SphereGeometry(1,48,32);
  
-function tube(pts,r,cf,seg){
+function tube(pts,r,cf,seg,smooth){
   seg=seg||60;
   const curve=new T.CatmullRomCurve3(pts);
   const geo=new T.TubeGeometry(curve,seg,r,10,false);
   const n=geo.attributes.position.count,col=new Float32Array(n*3);
-  for(let i=0;i<n;i++){const c=cf(Math.min(1,Math.floor(i/11)/seg));col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;}
+  for(let i=0;i<n;i++){
+    const t=Math.min(1,Math.floor(i/11)/seg),c=cf(t),b=smooth?1:((Math.floor(t*16)%2)?.84:1.06);
+    col[i*3]=Math.min(1,c.r*b);col[i*3+1]=Math.min(1,c.g*b);col[i*3+2]=Math.min(1,c.b*b);
+  }
   geo.setAttribute('color',new T.BufferAttribute(col,3));
   const g=new T.Group();g.add(new T.Mesh(geo,chromMat));
   [0,1].forEach(e=>{const m=new T.Mesh(sphG,capMat(cf(e)));m.scale.setScalar(r);m.position.copy(curve.getPoint(e));g.add(m);});
   return g;
 }
  
-const kinMat=new T.MeshStandardMaterial({color:0xf5c542,roughness:.35,emissive:0x4a3500});
-function kin(x,y,z,s){const m=new T.Mesh(sphG,kinMat);m.scale.set(.025*s,.07*s,.07*s);m.position.set(x,y,z);m.userData.cat='kin';return m;}
+/* Letra dentro de un círculo (A–F) en el centrómero, como en el PDF */
+const labMat={};
+function label(ch,s){
+  if(!labMat[ch]){
+    const c=document.createElement('canvas');c.width=c.height=128;
+    const g=c.getContext('2d');
+    g.fillStyle='#fff';g.beginPath();g.arc(64,64,58,0,6.3);g.fill();
+    g.lineWidth=9;g.strokeStyle='#111';g.stroke();
+    g.fillStyle='#111';g.font='bold 78px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(ch,64,70);
+    labMat[ch]=new T.SpriteMaterial({map:new T.CanvasTexture(c),depthTest:false,transparent:true});
+  }
+  const m=new T.Sprite(labMat[ch]);m.scale.setScalar(s||.2);m.renderOrder=20;m.userData.cat='lab';return m;
+}
  
-function chromX(len,cfA,cfB,km){
+const kinMat=new T.MeshStandardMaterial({color:0xffb020,roughness:.35,emissive:0x7a4300});
+function kin(x,y,z,s){const m=new T.Mesh(sphG,kinMat);m.scale.set(.03*s,.07*s,.07*s);m.position.set(x,y,z);m.userData.cat='kin';return m;}
+ 
+/* Cromosoma duplicado en X (2 cromátidas) con centrómero naranja y letra */
+function chromX(len,cfA,cfB,km,letter){
   km=km||'both';
   const g=new T.Group(),r=.052;
   const A=[[-.17,len],[-.12,len*.55],[-.045,len*.14],[-.03,0],[-.045,-len*.14],[-.12,-len*.55],[-.17,-len]].map(p=>V(p[0],p[1],0));
   const B=A.map(v=>V(-v.x,v.y,0));
   g.add(tube(A,r,cfA,70),tube(B,r,cfB,70));
   if(km==='both'){g.add(kin(-.085,0,0,1),kin(.085,0,0,1));}
-  else if(km==='left')g.add(kin(-.09,0,0,1.5));
-  else if(km==='right')g.add(kin(.09,0,0,1.5));
+  if(letter)g.add(label(letter,.2));
   return g;
 }
-function chromV(len,cfs,sis){
-  const g=new T.Group(),r=(sis?0.05:0.052);
+/* Cromátida en V (anafase II / telofase II): centrómero delantero hacia -x */
+function chromV(len,cf,letter){
+  const g=new T.Group(),r=.052;
   const P=[[len*.55,len],[len*.22,len*.5],[0,0],[len*.22,-len*.5],[len*.55,-len]];
-  const mk=z=>P.map(p=>V(p[0],p[1],z));
-  if(sis){g.add(tube(mk(.034),r,cfs[0],60),tube(mk(-.034),r,cfs[1],60));}
-  else g.add(tube(mk(0),r,cfs[0],60));
-  g.add(kin(-.075,0,0,sis?1.4:1));
+  g.add(tube(P.map(p=>V(p[0],p[1],0)),r,cf,60));
+  g.add(kin(-.07,0,0,1));
+  if(letter)g.add(label(letter,.2));
+  return g;
+}
+/* Fibra de cromatina ondulada (interfase) */
+function fiber(k,len,mode,seed,cf){
+  cf=cf||base(k);
+  const g=new T.Group(),N=48,amp=.11,fr=3;
+  const P=(s,off)=>V(amp*Math.sin(s*fr*6.2832+seed)+off,(.5-s)*len,0);
+  if(mode==='G1'){const a=[];for(let i=0;i<=N;i++)a.push(P(i/N,0));g.add(tube(a,.032,cf,70,true));}
+  else{
+    const a=[],b=[];
+    for(let i=0;i<=N;i++){
+      const s=i/N;let oa,ob;
+      if(mode==='G2'){oa=.034;ob=-.034;}else{const w=Math.max(0,(s-.3)/.7);oa=.05*Math.sin(s*22)*w;ob=-oa;}
+      a.push(P(s,oa));if(mode==='G2'||s>=.3)b.push(P(s,ob));
+    }
+    g.add(tube(a,.03,cf,70,true),tube(b,.03,cf,70,true));
+  }
   return g;
 }
  
-/* Membrana celular */
-const memMat=new T.MeshPhysicalMaterial({color:0xaed8ff,transparent:true,opacity:.15,roughness:.1,clearcoat:1,clearcoatRoughness:.08,side:T.DoubleSide,depthWrite:false});
-const cytMat=new T.MeshStandardMaterial({color:0xeadcff,transparent:true,opacity:.075,roughness:1,side:T.BackSide,depthWrite:false});
-memMat.userData.o=.15;cytMat.userData.o=.075;
-function cell(a,R,pinch,w,axis){
-  const pts=[],N=64;
-  for(let i=0;i<=N;i++){
-    const y=-a+2*a*i/N;
-    let r=R*Math.sqrt(Math.max(0,1-(y/a)*(y/a)));
-    r*=1-pinch*Math.exp(-(y*y)/(w*w));
-    pts.push(new T.Vector2(Math.max(r,.0001),y));
-  }
-  const geo=new T.LatheGeometry(pts,64);
+/* ---- Membrana: borde violeta (efecto "rim") + relleno rosa ---- */
+function rimMat(col,op,pw){
+  const m=new T.ShaderMaterial({
+    uniforms:{col:{value:new T.Color(col)},op:{value:op},pw:{value:pw}},
+    vertexShader:'varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'uniform vec3 col;uniform float op;uniform float pw;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.0-abs(dot(normalize(vN),normalize(vV))),pw);gl_FragColor=vec4(col,clamp(f*op,0.0,1.0));}',
+    transparent:true,depthWrite:false,side:T.DoubleSide
+  });
+  m.userData.o=op;return m;
+}
+const rimCell=rimMat(0x5a14c8,1.7,2.0),rimNuc=rimMat(0x6a1fd0,1.5,1.5);
+const memMat=new T.MeshPhysicalMaterial({color:0xe48ff5,transparent:true,opacity:.3,roughness:.15,clearcoat:1,clearcoatRoughness:.1,side:T.DoubleSide,depthWrite:false});
+const cytMat=new T.MeshStandardMaterial({color:0xf6c0fa,transparent:true,opacity:.15,roughness:1,side:T.BackSide,depthWrite:false});
+memMat.userData.o=.3;cytMat.userData.o=.15;
+const ell=(a,R)=>y=>R*Math.sqrt(Math.max(0,1-(y/a)*(y/a)));
+const lobes=(cs,a,R)=>y=>{let r=0;cs.forEach(c=>{const u=(y-c)/a;if(Math.abs(u)<1)r=Math.max(r,R*Math.sqrt(1-u*u));});return r;};
+function cellMesh(rf,L,axis){
+  const pts=[],N=90;
+  for(let i=0;i<=N;i++){const y=-L+2*L*i/N;pts.push(new T.Vector2(Math.max(rf(y),1e-4),y));}
+  const geo=new T.LatheGeometry(pts,72);
   const g=new T.Group();
   const m=new T.Mesh(geo,memMat);m.renderOrder=10;
   const c=new T.Mesh(geo,cytMat);c.scale.setScalar(.97);c.renderOrder=9;
-  g.add(m,c);
+  const r=new T.Mesh(geo,rimCell);r.renderOrder=11;
+  g.add(m,c,r);
   if(axis==='x')g.rotation.z=Math.PI/2;
   g.userData.cat='mem';
   return g;
 }
+const bigCell=rf=>cellMesh(rf||ell(2.25,1.55),rf?2.3:2.25,'x');
  
-/* Núcleo */
-const envMat=new T.MeshPhysicalMaterial({color:0xc8dcff,transparent:true,opacity:.2,roughness:.25,clearcoat:.6,side:T.DoubleSide,depthWrite:false});
-const wireMat=new T.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.08,depthWrite:false});
-function nucleus(R){
-  const g=new T.Group();
-  const a=new T.Mesh(new T.IcosahedronGeometry(R,3),envMat);a.renderOrder=8;
-  const b=new T.Mesh(new T.IcosahedronGeometry(R*1.003,2),wireMat);b.renderOrder=8;
-  g.add(a,b);g.userData.cat='env';return g;
+/* ---- Núcleo y fragmentos de membrana nuclear ---- */
+const nucMat=new T.MeshStandardMaterial({color:0xd9a2ff,transparent:true,opacity:.2,roughness:.4,side:T.DoubleSide,depthWrite:false});
+const poreMat=new T.MeshStandardMaterial({color:0x7a2cc8,roughness:.5});
+function surfPt(rx,ry,rz){
+  const th=rr(0,6.283),ph=Math.acos(rr(-1,1));
+  const n=V(Math.sin(ph)*Math.cos(th),Math.cos(ph),Math.sin(ph)*Math.sin(th));
+  return {n:n,p:V(n.x*rx,n.y*ry,n.z*rz)};
 }
-function envFrag(R,n){
+function orient(mesh,n){const tg=V(rr(-1,1),rr(-1,1),rr(-1,1)).cross(n).normalize();mesh.quaternion.setFromUnitVectors(V(1,0,0),tg);}
+function nuc(rx,ry,rz,np){
   const g=new T.Group();
-  for(let k=0;k<n;k++){
-    const m=new T.Mesh(new T.SphereGeometry(R,16,12,rr(0,6.28),rr(.6,1.1),rr(0,2.2),rr(.5,.9)),envMat);
-    m.renderOrder=8;g.add(m);
-  }
+  const m=new T.Mesh(sphH,nucMat);m.scale.set(rx,ry,rz);m.renderOrder=8;
+  const r=new T.Mesh(sphH,rimNuc);r.scale.set(rx,ry,rz);r.renderOrder=9;
+  g.add(m,r);
+  const n=(np===undefined?14:np);
+  for(let i=0;i<n;i++){const s=surfPt(rx,ry,rz),p=new T.Mesh(sphG,poreMat);p.scale.set(.075,.022,.03);p.position.copy(s.p);orient(p,s.n);g.add(p);}
   g.userData.cat='env';return g;
 }
-function chromatin(R,n,cols,th){
+function dashes(rx,ry,rz,n){
   const g=new T.Group();
-  for(let k=0;k<n;k++){
-    let p=V(rr(-1,1),rr(-1,1),rr(-1,1)).setLength(rr(.2,.8)*R);
-    const pts=[p.clone()];
-    for(let i=0;i<9;i++){
-      p=p.clone().add(V(rr(-1,1),rr(-1,1),rr(-1,1)).setLength(R*.4));
-      if(p.length()>R*.85)p.setLength(R*.85);
-      pts.push(p);
-    }
-    const c=cols[k%cols.length];
-    g.add(tube(pts,th||.02,()=>c,40));
-  }
-  return g;
+  for(let i=0;i<n;i++){const s=surfPt(rx,ry,rz),m=new T.Mesh(sphG,poreMat);m.scale.set(.12,.028,.028);m.position.copy(s.p);orient(m,s.n);g.add(m);}
+  g.userData.cat='env';return g;
 }
-const nuclMat=new T.MeshStandardMaterial({color:0xb99ad6,roughness:.6});
-function nucleolus(x,y,z,r){const m=new T.Mesh(sphG,nuclMat);m.scale.setScalar(r);m.position.set(x,y,z);return m;}
  
-/* Centrosoma con dos centriolos (9 tripletes) */
-const cenG=new T.CylinderGeometry(.011,.011,.15,6),cenMat=new T.MeshStandardMaterial({color:0xe9d98a,roughness:.5});
-const pcmMat=new T.MeshBasicMaterial({color:0xffe9a0,transparent:true,opacity:.18,depthWrite:false});
-function centrosome(pos,rot){
+/* ---- Centrosoma: dos centriolos en L + destello y rayos amarillos ---- */
+const cenMat2=new T.MeshStandardMaterial({color:0xffb020,emissive:0xa05a00,roughness:.35,metalness:.1});
+const cenCylG=new T.CylinderGeometry(.045,.045,.2,14);
+function glowTex(){
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,245,150,1)');gr.addColorStop(.35,'rgba(255,200,60,.55)');gr.addColorStop(1,'rgba(255,200,60,0)');
+  g.fillStyle=gr;g.fillRect(0,0,128,128);return new T.CanvasTexture(c);
+}
+const glowMat=new T.SpriteMaterial({map:glowTex(),transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.9});
+const rayMat=new T.LineBasicMaterial({color:0xffd23a,transparent:true,opacity:.9});
+function centrosome(pos,rot,s){
   const g=new T.Group();
-  for(let k=0;k<2;k++){
-    const c=new T.Group();
-    for(let i=0;i<9;i++){const a=i/9*6.2832;const m=new T.Mesh(cenG,cenMat);m.position.set(Math.cos(a)*.034,0,Math.sin(a)*.034);c.add(m);}
-    if(k){c.rotation.z=Math.PI/2;c.position.set(.1,-.09,0);}
-    g.add(c);
-  }
-  const h=new T.Mesh(sphG,pcmMat);h.scale.setScalar(.2);h.position.set(.05,-.04,0);h.renderOrder=7;g.add(h);
-  g.position.copy(pos);g.rotation.z=rot||0;g.scale.setScalar(1.25);
-  g.userData.cat='cen';
+  const c1=new T.Mesh(cenCylG,cenMat2);c1.position.set(0,.02,0);
+  const c2=new T.Mesh(cenCylG,cenMat2);c2.rotation.z=Math.PI/2;c2.position.set(.12,-.1,0);
+  const gl=new T.Sprite(glowMat);gl.scale.setScalar(.95);gl.renderOrder=7;
+  const pts=[];
+  for(let i=0;i<34;i++){const d=V(rr(-1,1),rr(-1,1),rr(-1,1)).normalize();pts.push(d.clone().multiplyScalar(.17),d.multiplyScalar(.17+rr(.12,.3)));}
+  const rays=new T.LineSegments(new T.BufferGeometry().setFromPoints(pts),rayMat);
+  g.add(c1,c2,gl,rays);
+  g.position.copy(pos);g.rotation.z=rot||0;g.scale.setScalar(s||1);g.userData.cat='cen';
   return g;
 }
  
-/* Huso */
-const spMat=new T.MeshStandardMaterial({color:0x98f0a0,emissive:0x1d7a30,roughness:.6,transparent:true,opacity:.6,depthWrite:false});
-function mt(g,a,b,bow,r){
+/* ---- Fibras del huso (finas, amarillo dorado, como en el PDF) ---- */
+const spMat=new T.MeshStandardMaterial({color:0xffd54a,emissive:0xc98a00,roughness:.5,transparent:true,opacity:.95});
+function fib(g,a,b){
   const d=b.clone().sub(a),m=a.clone().add(b).multiplyScalar(.5);
-  const n=V(rr(-1,1),rr(-1,1),rr(-1,1)).cross(d).normalize().multiplyScalar((bow||.1)*d.length()*rr(.3,1));
-  const c=new T.QuadraticBezierCurve3(a.clone(),m.add(n),b.clone());
-  const mesh=new T.Mesh(new T.TubeGeometry(c,14,r||.0055,4,false),spMat);
+  m.y+=(a.y-b.y)*.22;m.z+=rr(-.05,.05);
+  const c=new T.QuadraticBezierCurve3(a.clone(),m,b.clone());
+  const mesh=new T.Mesh(new T.TubeGeometry(c,22,.011,5,false),spMat);
   mesh.renderOrder=3;mesh.userData.cat='spin';g.add(mesh);
 }
-function jit(v,s){return v.clone().add(V(rr(-s,s),rr(-s,s),rr(-s,s)));}
-function aster(g,p,out,n,l0,l1){
-  for(let k=0;k<n;k++){
-    const d=V(rr(-1,1),rr(-1,1),rr(-1,1)).normalize();
-    if(d.dot(out)<0)d.negate();
-    mt(g,p,p.clone().add(d.multiplyScalar(rr(l0,l1))),.05);
+ 
+/* ---- Orgánulos morados (mitocondrias, Golgi, puntitos) ---- */
+const mitoM=new T.MeshStandardMaterial({color:0xb58ae6,roughness:.45}),criM=new T.MeshStandardMaterial({color:0x6b2fb8,roughness:.5});
+const golM=new T.MeshStandardMaterial({color:0xa466e0,roughness:.5}),dotM=new T.PointsMaterial({color:0x6a22c4,size:.05,sizeAttenuation:true});
+const torusG=new T.TorusGeometry(1,.07,6,20);
+function mitoObj(x,y,z,rz,s){
+  const g=new T.Group(),b=new T.Mesh(sphG,mitoM);b.scale.set(.32,.14,.14);g.add(b);
+  for(let i=-2;i<=2;i++){
+    const k=Math.sqrt(Math.max(0,1-Math.pow(i*.1/.32,2))),t=new T.Mesh(torusG,criM);
+    t.rotation.y=Math.PI/2;t.position.x=i*.1;t.scale.setScalar(.145*k);g.add(t);
   }
+  g.position.set(x,y,z);g.rotation.z=rz;g.scale.setScalar(s||1);return g;
 }
-function spindle(g,pA,pB,tg,np){
-  tg.forEach(t=>{const pole=t.pole?pB:pA;for(let k=0;k<4;k++)mt(g,pole,jit(t.p,.02),.08);});
-  for(let k=0;k<np;k++)mt(g,jit(pA,.04),jit(pB,.04),.16);
-  [pA,pB].forEach((p,i)=>aster(g,p,p.clone().sub(i?pA:pB).normalize(),9,.4,.7));
+function golgiObj(x,y,z,rz,s){
+  const g=new T.Group();
+  for(let j=0;j<4;j++){const d=new T.Mesh(sphG,golM);d.scale.set(.36-.03*j,.028,.13);d.position.y=(j-1.5)*.07;g.add(d);}
+  g.position.set(x,y,z);g.rotation.z=rz;g.scale.setScalar(s||1);return g;
+}
+function organelles(g,rx,ry,cx,cy,full,s){
+  const o=new T.Group();o.position.set(cx||0,cy||0,0);s=s||1;
+  const M=[[-.68,.62,.5],[.66,-.62,-.4],[-.45,-.8,.3],[.7,.55,-.2]],G=[[.62,.66,.5],[-.82,-.22,1.5]];
+  M.slice(0,full?4:2).forEach(m=>o.add(mitoObj(m[0]*rx,m[1]*ry,rr(-.25,.25),m[2],s)));
+  G.slice(0,full?2:1).forEach(m=>o.add(golgiObj(m[0]*rx,m[1]*ry,rr(-.25,.25),m[2],s)));
+  const pts=[];
+  for(let i=0;i<46;i++){const d=V(rr(-1,1),rr(-1,1),rr(-1,1)).normalize().multiplyScalar(rr(.62,.94));pts.push(d.x*rx,d.y*ry,d.z*Math.min(rx,ry)*.8);}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  o.add(new T.Points(geo,dotM));
+  o.userData.cat='org';g.add(o);
 }
  
+/* ======================= Constructores de fase (según el PDF) ======================= */
 function at(o,x,y,z){o.position.set(x,y,z);return o;}
+function X(k,rec,x,y,z,g){
+  const left=LEFT.indexOf(k)>=0;
+  const c=chromX(.38,base(k),rec?tip(k,left?'bot':'top'):base(k),'both',k);
+  c.position.set(x,y,z||0);g.add(c);return c;
+}
+const ROWS=[.7,0,-.7];
  
-function synapsis(L,turns,s0,flips){
-  const g=new T.Group(),N=40,a=[],b=[];
-  for(let i=0;i<=N;i++){
-    const s=i/N,y=(s-.5)*L,cx=.12*Math.sin(s*5+s0),cz=.12*Math.cos(s*4+s0),ph=s*turns*6.2832,o=.08;
-    a.push(V(cx+o*Math.cos(ph),y,cz+o*Math.sin(ph)));
-    b.push(V(cx-o*Math.cos(ph),y,cz-o*Math.sin(ph)));
+/* Interfase G1 / S / G2 */
+function interfase(mode){
+  _s=11+(mode==='G1'?0:mode==='S'?1:2);
+  const g=new T.Group();g.add(bigCell());
+  const n=nuc(1.25,1.2,1.2);n.position.x=-.2;g.add(n);
+  const xs=[-.8,-.48,-.16,.16,.48,.8],L=['A','B','C','F','E','D'];
+  L.forEach((k,i)=>{
+    const x=-.2+xs[i],z=rr(-.12,.12);
+    g.add(at(fiber(k,1.5,mode,rr(0,6)),x,0,z));
+    g.add(at(label(k,.2),x,0,z+.1));
+  });
+  if(mode==='G1')g.add(centrosome(V(1.75,.05,0),0));
+  else if(mode==='S'){g.add(centrosome(V(1.72,.38,0),0),centrosome(V(1.72,-.3,0),0));}
+  else{g.add(centrosome(V(1.8,.85,0),0),centrosome(V(1.8,-.75,0),0));}
+  organelles(g,2.25,1.55,0,0,true);
+  return g;
+}
+const B0=()=>interfase('G1'),B1=()=>interfase('S'),B2=()=>interfase('G2');
+ 
+/* Profase I: dibujo 1, 2 y 3 */
+function profI(n){
+  _s=30+n;
+  const g=new T.Group();g.add(bigCell());
+  g.add(dashes(1.3,1.22,1.22,36));
+  const P1={A:[-.7,.42],B:[0,.56],C:[.7,.42],E:[-.7,-.46],F:[0,-.56],D:[.7,-.46]};
+  const P2={A:[-.9,.5],E:[-.5,.5],B:[.5,.5],F:[.9,.5],C:[-.2,-.55],D:[.2,-.55]};
+  const P=(n===1)?P1:P2,pos={};
+  Object.keys(P).forEach(k=>{pos[k]=X(k,n===3,P[k][0],P[k][1],rr(-.12,.12),g).position;});
+  const pl=V(-1.9,0,0),pr=V(1.9,0,0);
+  g.add(centrosome(pl,0),centrosome(pr,Math.PI));
+  if(n===3){
+    LEFT.forEach(k=>fib(g,pl,V(pos[k].x-.085,pos[k].y,pos[k].z)));
+    RIGHT.forEach(k=>fib(g,pr,V(pos[k].x+.085,pos[k].y,pos[k].z)));
   }
-  const sw=t=>{let k=0;flips.forEach(f=>{if(t>f)k++;});return k%2;};
-  g.add(tube(a,.06,t=>sw(t)?BLUE:RED,130),tube(b,.06,t=>sw(t)?RED:BLUE,130));
+  organelles(g,2.25,1.55,0,0,true);
+  return g;
+}
+const B3=()=>profI(1),B4=()=>profI(2),B5=()=>profI(3);
+ 
+/* Metafase I: parejas de homólogos en el ecuador */
+function B6(){
+  _s=60;const g=new T.Group();g.add(bigCell());
+  const pl=V(-1.9,0,0),pr=V(1.9,0,0);
+  g.add(centrosome(pl,0),centrosome(pr,Math.PI));
+  ROWS.forEach((y,i)=>{
+    const z=[0,.12,-.12][i];
+    X(LEFT[i],true,-.21,y+.1,z,g);X(RIGHT[i],true,.21,y+.1,z,g);
+    fib(g,pl,V(-.295,y+.1,z));fib(g,pr,V(.295,y+.1,z));
+  });
+  organelles(g,2.25,1.55,0,0,true);
   return g;
 }
  
-/* ======================= Constructores de fase ======================= */
-function B0(){ _s=11; const g=new T.Group();
-  g.add(cell(1.65,1.65,0,.3,'y'));
-  g.add(nucleus(.9));
-  g.add(chromatin(.9,18,[RED.clone().lerp(new T.Color(0xffffff),.15)],.02));
-  g.add(chromatin(.9,18,[BLUE.clone().lerp(new T.Color(0xffffff),.15)],.02));
-  g.add(nucleolus(.25,.2,.1,.2));
-  g.add(centrosome(V(1.1,.55,.2),.4),centrosome(V(1.0,.2,-.1),-.6));
-  return g;}
- 
-function B1(){ _s=21; const g=new T.Group();
-  g.add(cell(1.65,1.65,0,.3,'y'));
-  g.add(envFrag(1.08,7));
-  const s1=synapsis(1.7,3,1,[.25,.75]);s1.position.set(-.25,.05,0);s1.rotation.z=.45;g.add(s1);
-  const s2=synapsis(1.05,2.5,2,[.5]);s2.position.set(.4,-.1,.25);s2.rotation.set(.5,0,-.75);g.add(s2);
-  const pA=V(-1.2,.35,.2),pB=V(1.2,-.1,.1);
-  g.add(centrosome(pA,.3),centrosome(pB,-.4));
-  spindle(g,pA,pB,[],0);
-  return g;}
- 
-function B2(){ _s=31; const g=new T.Group();
-  g.add(cell(1.95,1.4,0,.3,'x'));
-  const tg=[];
-  [[.5,V(0,.5,.15),.35],[.32,V(0,-.6,-.28),-.95]].forEach(d=>{
-    const b=new T.Group();
-    const red=chromX(d[0],cfR,cfRt,'left'),blue=chromX(d[0],cfBt,cfB,'right');
-    red.position.x=-.26;blue.position.x=.26;
-    b.add(red,blue);
-    const yy=d[0]*.55;
-    b.add(tube([V(-.14,yy,0),V(0,yy,0),V(.14,yy,0)],.04,t=>RED.clone().lerp(BLUE,t),20));
-    b.position.copy(d[1]);b.rotation.x=d[2];g.add(b);
-    tg.push({p:d[1].clone().add(V(-.35,0,0)),pole:0},{p:d[1].clone().add(V(.35,0,0)),pole:1});
+/* Anafase I: cada cromosoma (2 cromátidas) hacia un polo */
+function B7(){
+  _s=70;const g=new T.Group();
+  g.add(cellMesh(lobes([-.3,.3],2.0,1.5),2.3,'x'));
+  const pl=V(-1.9,0,0),pr=V(1.9,0,0);
+  g.add(centrosome(pl,0),centrosome(pr,Math.PI));
+  ROWS.forEach((y,i)=>{
+    const z=[0,.12,-.12][i];
+    X(LEFT[i],true,-.7,y,z,g);X(RIGHT[i],true,.7,y,z,g);
+    fib(g,pl,V(-.785,y,z));fib(g,pr,V(.785,y,z));
   });
-  const pA=V(-1.78,0,0),pB=V(1.78,0,0);
-  g.add(centrosome(pA,0),centrosome(pB,Math.PI));
-  spindle(g,pA,pB,tg,12);
-  return g;}
- 
-function B3(){ _s=41; const g=new T.Group();
-  g.add(cell(2.2,1.3,.1,.5,'x'));
-  const tg=[];
-  [[.5,.45,.1,.95],[.32,-.6,-.28,1.1]].forEach(d=>{
-    [-1,1].forEach(side=>{
-      const cfs=side<0?[cfR,cfRt]:[cfB,cfBt];
-      const v=chromV(d[0],cfs,true);
-      v.position.set(side*d[3],d[1],d[2]);
-      if(side>0)v.rotation.z=Math.PI;
-      g.add(v);
-      tg.push({p:V(side*d[3]+side*.075,d[1],d[2]),pole:side<0?0:1});
-    });
-  });
-  const pA=V(-2.0,0,0),pB=V(2.0,0,0);
-  g.add(centrosome(pA,0),centrosome(pB,Math.PI));
-  spindle(g,pA,pB,tg,10);
-  return g;}
- 
-function B4(){ _s=51; const g=new T.Group();
-  g.add(cell(2.35,1.1,.9,.3,'x'));
-  const ring=new T.Mesh(new T.TorusGeometry(.14,.025,8,32),new T.MeshStandardMaterial({color:0xe0a050,roughness:.5}));
-  ring.rotation.y=Math.PI/2;g.add(ring);
-  [-1,1].forEach(side=>{
-    const cx=side*1.25,cf=side<0?[cfR,cfRt]:[cfB,cfBt];
-    g.add(at(envFrag(.72,4),cx,0,0));
-    const a=chromX(.4,cf[0],cf[1],'none');a.position.set(cx,.12,0);a.rotation.z=rr(-.6,.6);g.add(a);
-    const b=chromX(.26,cf[0],cf[1],'none');b.position.set(cx+.04,-.38,.1);b.rotation.z=rr(-.6,.6);g.add(b);
-    g.add(centrosome(V(side*1.9,.1,0),side<0?0:Math.PI));
-  });
-  spindle(g,V(-1.9,.1,0),V(1.9,.1,0),[],0);
-  return g;}
- 
-function cellsII(g,mode){
-  [-1,1].forEach(side=>{
-    const c=new T.Group();c.position.set(side*(mode===5?1.35:1.4),0,0);g.add(c);
-    const lenA=.46,lenB=.3;
-    if(mode===5){
-      c.add(cell(1.05,1.05,0,.3,'y'));
-      c.add(envFrag(.78,4));
-      const cfA=side<0?cfR:cfBt,cfB2=side<0?cfRt:cfB;
-      const x1=chromX(lenA,cfA,cfB2,'both');x1.position.set(-.1,.15,.1);x1.rotation.set(.3,.4,rr(0,3));c.add(x1);
-      const x2=chromX(lenB,cfA,cfB2,'both');x2.position.set(.15,-.25,-.1);x2.rotation.set(-.5,.2,rr(0,3));c.add(x2);
-      c.add(centrosome(V(-.55,.55,.1),.5),centrosome(V(.55,-.55,-.1),-.5));
-      spindle(c,V(-.55,.55,.1),V(.55,-.55,-.1),[],0);
-    } else if(mode===6){
-      c.add(cell(1.25,1.0,0,.3,'y'));
-      const tg=[];
-      [[lenA,.2,.5],[lenB,-.3,-.3]].forEach(d=>{
-        const w=new T.Group();w.position.set(0,0,d[1]);w.rotation.y=d[2];
-        const x=chromX(d[0],side<0?cfR:cfBt,side<0?cfRt:cfB,'both');x.rotation.z=Math.PI/2;
-        w.add(x);c.add(w);
-        tg.push({p:V(0,-.085,d[1]),pole:0},{p:V(0,.085,d[1]),pole:1});
-      });
-      const pA=V(0,-1.15,0),pB=V(0,1.15,0);
-      c.add(centrosome(pA,Math.PI/2),centrosome(pB,-Math.PI/2));
-      spindle(c,pA,pB,tg,8);
-    } else {
-      c.add(cell(1.6,.95,.1,.5,'y'));
-      const tg=[];
-      [[lenA,.12],[lenB,-.2]].forEach(d=>{
-        const top=chromV(d[0],[side<0?cfR:cfB],false);top.position.set(0,.65,d[1]);top.rotation.z=-Math.PI/2;
-        const bot=chromV(d[0],[side<0?cfRt:cfBt],false);bot.position.set(0,-.65,d[1]);bot.rotation.z=Math.PI/2;
-        c.add(top,bot);
-        tg.push({p:V(0,.725,d[1]),pole:1},{p:V(0,-.725,d[1]),pole:0});
-      });
-      const pA=V(0,-1.45,0),pB=V(0,1.45,0);
-      c.add(centrosome(pA,Math.PI/2),centrosome(pB,-Math.PI/2));
-      spindle(c,pA,pB,tg,8);
-    }
-  });
+  organelles(g,2.2,1.5,0,0,true);
+  return g;
 }
-function B5(){ _s=61; const g=new T.Group();cellsII(g,5);return g;}
-function B6(){ _s=71; const g=new T.Group();cellsII(g,6);return g;}
-function B7(){ _s=81; const g=new T.Group();cellsII(g,7);return g;}
  
-function B8(){ _s=91; const g=new T.Group();
-  const lr=RED.clone().lerp(new T.Color(0xffffff),.15),lb=BLUE.clone().lerp(new T.Color(0xffffff),.15);
-  const sets=[[-1,1,[lr]],[-1,-1,[lr,lr,lb]],[1,1,[lb]],[1,-1,[lb,lb,lr]]];
-  sets.forEach(s=>{
-    const c=new T.Group();c.position.set(s[0]*1.05,s[1]*.98,0);g.add(c);
-    c.add(cell(.95,.95,0,.3,'y'));
-    c.add(nucleus(.5));
-    c.add(chromatin(.5,9,s[2],.022));
-    c.add(nucleolus(.08,.05,.05,.09));
-    /* centrosoma de cada célula hija, junto al núcleo y orientado hacia fuera */
-    const p=V(-s[0]*.46,-s[1]*.46,.06);
-    c.add(centrosome(p,rr(-.8,.8)));
-    aster(c,p,p.clone().normalize(),7,.18,.3);
+/* Telofase I: 2 núcleos haploides en la misma célula */
+function B8(){
+  _s=80;const g=new T.Group();
+  g.add(cellMesh(lobes([-1.0,1.0],1.35,1.3),2.35,'x'));
+  [-1,1].forEach(sd=>{
+    g.add(at(nuc(.62,1.15,.66),sd*1.0,0,0));
+    (sd<0?LEFT:RIGHT).forEach((k,i)=>X(k,true,sd*1.0,ROWS[i],rr(-.08,.08),g));
+    g.add(centrosome(V(sd*1.85,0,0),sd<0?0:Math.PI,.8));
   });
-  return g;}
+  organelles(g,2.3,1.3,0,0,false);
+  return g;
+}
  
-const BUILD=[B0,B1,B2,B3,B4,B5,B6,B7,B8];
+/* Células altas (meiosis II y citocinesis I) */
+const tallCell=()=>cellMesh(ell(1.55,1.15),1.55,'y');
+ 
+/* Citocinesis I: 2 células haploides separadas */
+function B9(){
+  _s=90;const g=new T.Group();
+  [-1,1].forEach(sd=>{
+    const c=at(new T.Group(),sd*1.2,0,0);g.add(c);
+    c.add(tallCell());
+    c.add(nuc(.66,1.15,.66));
+    (sd<0?LEFT:RIGHT).forEach((k,i)=>X(k,true,0,ROWS[i],rr(-.08,.08),c));
+    c.add(centrosome(V(sd*.9,0,0),sd<0?0:Math.PI,.8));
+    organelles(c,1.15,1.55,0,0,false,.8);
+  });
+  return g;
+}
+ 
+/* Profase II */
+function B10(){
+  _s=100;const g=new T.Group();
+  [-1,1].forEach(sd=>{
+    const c=at(new T.Group(),sd*1.2,0,0);g.add(c);
+    c.add(tallCell());
+    c.add(dashes(.86,1.12,.86,26));
+    const pl=V(-.95,0,0),pr=V(.95,0,0);
+    c.add(centrosome(pl,0,.8),centrosome(pr,Math.PI,.8));
+    const ks=sd<0?LEFT:RIGHT,sides=sd<0?[-1,1,-1]:[1,-1,1],xs=[0,.1,-.05];
+    ks.forEach((k,i)=>{
+      const z=rr(-.1,.1),ch=X(k,true,xs[i],[.8,0,-.8][i],z,c);
+      if(sides[i]<0)fib(c,pl,V(xs[i]-.085,[.8,0,-.8][i],z));else fib(c,pr,V(xs[i]+.085,[.8,0,-.8][i],z));
+    });
+    organelles(c,1.15,1.55,0,0,false,.8);
+  });
+  return g;
+}
+ 
+/* Metafase II */
+function B11(){
+  _s=110;const g=new T.Group();
+  [-1,1].forEach(sd=>{
+    const c=at(new T.Group(),sd*1.2,0,0);g.add(c);
+    c.add(tallCell());
+    const pl=V(-.95,0,0),pr=V(.95,0,0);
+    c.add(centrosome(pl,0,.8),centrosome(pr,Math.PI,.8));
+    (sd<0?LEFT:RIGHT).forEach((k,i)=>{
+      const y=[.8,0,-.8][i],z=[0,.1,-.1][i];
+      X(k,true,0,y,z,c);
+      fib(c,pl,V(-.085,y,z));fib(c,pr,V(.085,y,z));
+    });
+    organelles(c,1.15,1.55,0,0,false,.8);
+  });
+  return g;
+}
+ 
+/* Anafase II: se separan las cromátidas hermanas */
+function B12(){
+  _s=120;const g=new T.Group();
+  [-1,1].forEach(sd=>{
+    const c=at(new T.Group(),sd*1.2,0,0);g.add(c);
+    c.add(tallCell());
+    const pl=V(-.95,0,0),pr=V(.95,0,0);
+    c.add(centrosome(pl,0,.8),centrosome(pr,Math.PI,.8));
+    (sd<0?LEFT:RIGHT).forEach((k,i)=>{
+      const y=[.8,0,-.8][i],z=[0,.1,-.1][i];
+      const a=chromV(.3,base(k),k);a.position.set(-.55,y,z);c.add(a);
+      const b=chromV(.3,tip(k,sd<0?'bot':'top'),k);b.position.set(.55,y,z);b.rotation.z=Math.PI;c.add(b);
+      fib(c,pl,V(-.625,y,z));fib(c,pr,V(.625,y,z));
+    });
+    organelles(c,1.15,1.55,0,0,false,.8);
+  });
+  return g;
+}
+ 
+/* Telofase II: cada célula con 2 núcleos (cromátidas en V) */
+function B13(){
+  _s=130;const out=new T.Group(),w=new T.Group();w.scale.setScalar(.72);out.add(w);
+  [-1,1].forEach(sd=>{
+    const c=at(new T.Group(),sd*1.95,0,0);w.add(c);
+    c.add(cellMesh(lobes([-.95,.95],1.0,1.15),1.95,'x'));
+    [-1,1].forEach(nd=>{
+      c.add(at(nuc(.55,.85,.55),nd*.95,0,0));
+      (sd<0?LEFT:RIGHT).forEach((k,i)=>{
+        const y=[.5,0,-.5][i],v=chromV(.28,nd<0?base(k):tip(k,sd<0?'bot':'top'),k);
+        v.position.set(nd*.95-nd*.1,y,rr(-.06,.06));if(nd>0)v.rotation.z=Math.PI;c.add(v);
+      });
+    });
+    c.add(centrosome(V(sd*1.78,0,0),sd<0?0:Math.PI,.7),centrosome(V(0,0,0),0,.6));
+    organelles(c,1.9,1.15,0,0,false,.8);
+  });
+  return out;
+}
+ 
+/* Citocinesis II: 4 células haploides */
+function B14(){
+  _s=140;const out=new T.Group(),w=new T.Group();w.scale.setScalar(.72);out.add(w);
+  const xs=[-3,-1,1,3],sets=[LEFT,LEFT,RIGHT,RIGHT],tips=[false,true,true,false];
+  xs.forEach((x,ci)=>{
+    const c=at(new T.Group(),x,0,0);w.add(c);
+    c.add(cellMesh(ell(1.2,.95),1.2,'y'));
+    c.add(nuc(.7,.92,.7));
+    sets[ci].forEach((k,i)=>{
+      const y=[.45,0,-.45][i];
+      const cf=tips[ci]?(sets[ci]===LEFT?tip(k,'top'):tip(k,'bot')):base(k);
+      const f=fiber(k,1.0,'G1',rr(0,6),cf);f.rotation.z=Math.PI/2;f.position.set(0,y,rr(-.08,.08));c.add(f);
+      c.add(at(label(k,.2),0,y,.1));
+    });
+    c.add(centrosome(V(-.8,.12,0),0,.6));
+  });
+  return out;
+}
+ 
+const BUILD=[B0,B1,B2,B3,B4,B5,B6,B7,B8,B9,B10,B11,B12,B13,B14];
 const cache=[];
  
 /* ======================= Opciones y visibilidad ======================= */
-const opts={hand:true,lines:true,mem:true,env:true,spin:true,kin:true,cen:true,text:false,mic:true,hidden:false,autoSpin:.15,trSpeed:.5};
+const opts={hand:true,lines:true,org:true,lab:true,mem:true,env:true,spin:true,kin:true,cen:true,text:false,mic:true,hidden:false,autoSpin:.15,trSpeed:.5};
 function applyVis(root){
   if(!root)return;
   root.traverse(o=>{const c=o.userData&&o.userData.cat;if(c&&opts[c]!==undefined)o.visible=opts[c];});
@@ -448,7 +579,7 @@ function fade(o,f){
     const m=n.material;if(!m)return;
     (Array.isArray(m)?m:[m]).forEach(mm=>{
       if(mm.userData.o===undefined)mm.userData.o=mm.opacity;
-      mm.opacity=mm.userData.o*f;mm.transparent=true;
+      mm.opacity=mm.userData.o*f;mm.transparent=true;if(mm.uniforms&&mm.uniforms.op)mm.uniforms.op.value=mm.userData.o*f;
     });
   });
 }
@@ -466,7 +597,7 @@ PH.forEach((p,i)=>{const b=document.createElement('button');b.className='dot';b.
 function hud(i){
   const p=PH[i];
   $('pn').textContent=(i+1)+'/'+PH.length+' · '+p.n;
-  $('itag').textContent=p.tag;$('iname').textContent=p.n;$('idesc').textContent=p.d;
+  $('itag').textContent=p.tag;$('iname').textContent=p.n;$('idesc').innerHTML=cardHTML(p);
   [...dots.children].forEach((d,k)=>d.classList.toggle('on',k===i));
 }
 function go(i){i=Math.max(0,Math.min(PH.length-1,i));if(i===want)return;want=i;hud(i);}
@@ -490,7 +621,7 @@ $('oQ').onchange=e=>e.target.blur();
 setBg('Cámara');
  
 /* Interruptores */
-const TG=[['mem','Membrana'],['env','Envoltura nuclear'],['spin','Huso'],['kin','Cinetocoros'],['cen','Centrosomas'],['text','Texto (T)'],['hand','Control con la mano'],['lines','Líneas de la mano (H)'],['mic','Micrófono al grabar']];
+const TG=[['mem','Membrana celular'],['env','Membrana nuclear'],['spin','Fibras del huso'],['kin','Centrómeros'],['cen','Centrosomas'],['org','Orgánulos (O)'],['lab','Letras A–F (L)'],['text','Ficha del PDF (T)'],['hand','Control con la mano'],['lines','Líneas de la mano (H)'],['mic','Micrófono al grabar']];
 const tgBtn={};
 TG.forEach(t=>{
   const b=document.createElement('button');b.className='b'+(opts[t[0]]?' on':'');b.textContent=t[1];
@@ -615,6 +746,8 @@ addEventListener('keydown',e=>{
   else if(k==='r'||k==='R')resetView();
   else if(k==='t'||k==='T')toggle('text');
   else if(k==='h'||k==='H')toggle('lines');
+  else if(k==='o'||k==='O')toggle('org');
+  else if(k==='l'||k==='L')toggle('lab');
 });
  
 /* ======================= Ratón / táctil ======================= */
